@@ -1,10 +1,10 @@
 {
-	"id": "didasync",
-	"name": "DidaSync",
+	"id": "didasync-notes",
+	"name": "DidaSync Notes",
 	"minAppVersion": "1.8.7",
-	"description": "Sync tasks between Dida365 or TickTick and your notes.",
-	"author": "CYZice",
-	"authorUrl": "https://github.com/CYZice",
+	"description": "Minimal two-way sync between Obsidian Markdown folders and Dida note lists.",
+	"author": "acloudofdream",
+	"authorUrl": "https://github.com/acloudofdream",
 	"isDesktopOnly": false,
-	"version": "1.10.0"
+	"version": "2.0.0"
 }

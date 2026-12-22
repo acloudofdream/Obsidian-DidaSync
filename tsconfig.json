@@ -9,6 +9,8 @@
     "noImplicitAny": false,
     "moduleResolution": "node",
     "importHelpers": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "isolatedModules": true,
     "strictNullChecks": false,
     "lib": ["DOM", "ES5", "ES6", "ES7"]

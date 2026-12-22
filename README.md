@@ -1,217 +1,144 @@
-<h1 align="center">DidaSync</h1>
+# DidaSync Notes
 
-<p align="center"><b>Sync tasks between Obsidian and Dida365 or TickTick.</b></p>
+一个只做「Obsidian Markdown 文件夹 ↔ 滴答清单笔记」双向同步的极简 Obsidian 插件。
 
-<p align="center">
+本仓库是 [CYZice/Obsidian-DidaSync](https://github.com/CYZice/Obsidian-DidaSync) 的 fork。上游插件包含任务、清单、日历、时间块、番茄钟、MCP 等完整功能；这个 fork 把范围缩小到笔记同步，并按自己的文件组织方式重新设计了同步规则。
 
-A task sync plugin for Obsidian that brings your Dida365 or TickTick tasks into your notes, with timeline, time block, Pomodoro, and sidebar management views.
+## 与上游的区别
 
-</p>
+| 项目 | 上游 DidaSync | 本 fork（DidaSync Notes） |
+|---|---|---|
+| 插件身份 | `didasync` / DidaSync | 独立插件 `didasync-notes` / DidaSync Notes，不覆盖上游安装 |
+| 功能范围 | 任务、清单、日历、时间块、番茄钟、笔记、MCP 等 | 只保留滴答笔记双向同步 |
+| 连接方式 | OAuth 授权流程 | 在设置页填写滴答 API 口令，不走 OAuth |
+| 设置页 | 多栏/多页，任务与视图设置多 | 单页：口令、目录↔清单对应关系、同步按钮 |
+| 同步文件范围 | 笔记目录（带标题/ID 后缀选项） | 任意多个 Obsidian 文件夹 ↔ 滴答 **NOTE** 清单，一对一配多对；递归同步文件夹内所有 `.md` |
+| 文件名 | 默认 `标题-xxxxxx.md`，可切换标题模式 | 始终为 `sanitize(滴答标题).md`，不再使用 ID 后缀 |
+| 正文 | 可能在开头写入 `## 标题` | 正文即滴答 `content`，不重复标题；旧版生成的 `## 标题` 会自动迁移移除 |
+| 匹配方式 | 依赖同步记录路径/标题模式 | 优先依赖 frontmatter 的 `didaNoteId`，再结合同步记录判断修改 |
+| 本地新建文件 | 需要明确的笔记同步流程 | 在同步目录中新出现的 `.md` 会在同步时自动推到云端，随后写回 `didaNoteId` 等属性 |
+| 删除 | 删除候选与人工确认 | 滴答删除 → 同步时静默删除本地；本地删除已同步文件 → 删除云端笔记 |
+| 问题展示 | 弹窗、同步失败/冲突菜单 | 每个目录↔清单对应关系下的问题下拉；不弹窗、不阻塞其它条目 |
+| 文件名警告 | 作为同步/冲突的一部分处理 | 自动处理文件名并在下拉中留警告，可内联重命名；只有点“忽略”才清除警告 |
+| 触发方式 | 自动同步 + 手动 | 仅手动：设置页按钮 + Obsidian 命令（快捷键由用户绑定） |
+| 额外能力 | 任务同步、MCP、移动端适配等 | 不包含 |
 
-<p align="center"><a href="https://github.com/CYZice/Obsidian-DidaSync/stargazers">
+## 功能
 
-<img src="https://img.shields.io/github/stars/CYZice/Obsidian-DidaSync?style=flat-square&color=6c5ce7" alt="GitHub Stars">
+- **填写滴答 API 口令**：只保存在本机插件数据中，不写入笔记。
+- **目录 ↔ 滴答笔记清单对应**：设置页可新增、修改、删除多条对应关系；一条对应关系是「一个 Obsidian 文件夹 ↔ 一个 `kind=NOTE` 的滴答清单」。
+- **双向同步**：
+  - 云端新增笔记 → 本地生成 Markdown 文件；
+  - 本地新增 Markdown → 推送到对应滴答笔记清单，并写回滴答返回的属性；
+  - 云端修改标题/正文 → 本地改名/更新正文；
+  - 本地修改文件名/正文 → 云端更新标题/正文；
+  - 云端删除笔记 → 同步时删除本地对应文件；
+  - 本地删除已同步文件 → 同步时删除云端对应笔记。
+- **按字段合并**：本地改标题、云端改正文这类不同字段的改动会自动合并；同一字段两端都改成不同内容才记为冲突。
+- **文件名规则**：文件名对应滴答标题，正文不重复标题；空标题回退为 `未命名.md`；不合法字符会净化；同名冲突使用 `标题 (1).md`、`标题 (2).md`。
+- **问题下拉**：同步中发现的警告、冲突和异常会静默出现在对应关系条的下拉菜单中；无问题时不会出现下拉按钮。
+  - 文件名警告：显示程序默认处理方式和文件路径，支持在该条目内联重命名；重命名后警告保留，点击「忽略」才清除。
+  - 内容/标题冲突：可查看本地与云端内容对比，选择「删除本地」或「删除云端」：
+    - 删除本地 = 放弃本地改动，用云端版本重新覆盖本地；
+    - 删除云端 = 放弃云端改动，用本地版本覆盖云端。
+  - 令牌、网络等整次同步失败在设置页顶部状态条显示。
+- **Markdown 属性**：同步文件写入 7 个 `dida*` frontmatter 属性；用户自己写的其它属性（例如 `tags`）原样保留。
 
-</a>
+## 安装
 
-<a href="https://github.com/CYZice/Obsidian-DidaSync/releases/latest">
+### 从源码构建
 
-<img src="https://img.shields.io/github/v/release/CYZice/Obsidian-DidaSync?style=flat-square&color=00b894" alt="Latest Release">
+需要 Node.js 18+。
 
-</a>
-
-<a href="https://github.com/CYZice/Obsidian-DidaSync/releases">
-
-<img src="https://img.shields.io/github/downloads/CYZice/Obsidian-DidaSync/total?style=flat-square&color=0984e3" alt="Downloads">
-
-</a>
-
-<a href="https://github.com/CYZice/Obsidian-DidaSync/blob/main/LICENSE">
-
-<img src="https://img.shields.io/github/license/CYZice/Obsidian-DidaSync?style=flat-square&color=636e72" alt="License">
-
-</a>
-
-</p>
-
-<p align="center">
-
-<b>English</b> | <a href="./README_ZH.md">简体中文</a>
-
-</p>
-
-## Why DidaSync
-
-- Faster sync: keep tasks synchronized between Obsidian and Dida365 / TickTick.
-- More native visualization: manage work with sidebar, time block, timeline, and Pomodoro views.
-- Smarter task workflows: use native task sync, task-to-note export, Markdown backlinks, and optional MCP integration.
-
-## Product Overview
-
-| Task Sidebar | Time Block View |
-|:--:|:--:|
-| ![Task sidebar with projects and expanded subtasks](./assets/readme/en/task-sidebar.png) | ![Daily time blocks for the same tasks](./assets/readme/en/time-block.png) |
-| Organize projects and subtasks. | Schedule tasks on the daily timeline. |
-
-## Core Capabilities
-
-| Capability | Description |
-|---------|-------------|
-| 🔄 **Two-way Sync And Native Task Flow** | Sync task status, content, and details between Obsidian and Dida365 / TickTick, and create or update tasks from native `- [ ]` syntax. |
-| 🗓️ **Multi-view Task Management** | Use sidebar, time block, timeline, and Pomodoro views for planning, execution, and review. |
-| 🌲 **Task Structure Management** | Organize tasks with nested subtasks, drag reordering, drag-to-parent nesting, and cross-project moves. |
-| ✅ **Completed Task Review** | View completed tasks by time range to support reviews, reporting, and summaries. |
-| 📝 **Note Integration** | Drag tasks into Markdown, sync tasks into notes, and jump back from note links to the related task. |
-| 🤖 **MCP / AI Integration** | Optionally expose a local MCP service so AI tools can read, create, update, and schedule tasks. |
-
-## Quick Start
-
-For the full English walkthrough, see the [User Guide](./docs/USER_GUIDE_EN.md).
-
-1. [Install and enable the plugin](#installation).
-2. Open plugin settings and click **Authorize** to connect your Dida365 or TickTick account through official OAuth 2.0.
-3. Open the sidebar or use the ribbon icon to start syncing tasks.
-4. On mobile, if the browser cannot return to the local callback page automatically, finish authorization by copying the returned `code` back into the plugin.
-
-## Common Workflows
-
-### 1. Use Native Obsidian Task Syntax `- [ ]`
-
-1. Enable **Settings -> DidaSync -> Sync Settings -> Enable Native Task Sync**.
-2. Type native Obsidian task syntax such as `- [ ] ` in a Markdown document.
-3. DidaSync opens an action menu for creating, linking, or enriching the task with dates and details.
-4. After sync, the line gets a Dida link appended, and later checking `- [x]` can also update the remote task status.
-5. To create a subtask, first enable **Create subtasks from indentation** in Sync settings, then sync or link its parent and indent the child checkbox beneath it before choosing **Insert/create Dida task**.
-
-### 2. Organize Nested Subtasks And Drag Structure
-
-1. Expand a parent task in the sidebar task list.
-2. Drag a task above or below another task to reorder it.
-3. Drag a task under a parent task to turn it into a nested subtask.
-4. Drag a task onto another project header or container to move it across projects.
-
-Organize complex task structures more naturally inside Obsidian and sync the result back to Dida365 or TickTick.
-
-### 3. Sync Tasks To Notes
-
-1. Open **Settings -> DidaSync -> Sync Settings -> Task Note Sync Settings**.
-2. Set the target block, note folder, week start day, and whether to query remote tasks before writing.
-3. Open the command palette and run `Sync tasks to note`.
-4. Choose a day, week, month, year, or custom date range.
-5. DidaSync writes the matching tasks into the range note, or creates a fresh note when "Always create a new note" is enabled.
-
-![Settings for writing tasks to notes](./assets/readme/en/note-settings.png)
-
-You can also define a block-based sync view inside any working note. The default block header can be `> [!didasync]`, or the custom header configured in sync settings:
-
-```md
-> [!didasync] {"range":"2026-01-01~2026-12-31","projects":["project1","id:abc123"]}
-> [!todo] {"range":"2026-01-01~2026-12-31","projects":["project1"]}
+```bash
+npm install
+npm test
+npm run build
 ```
 
-When you open the `Sync tasks to note` modal, it automatically switches to "sync current file block" mode if the current file already contains a didasync block. In that mode, you can insert a new sync block or update an existing one with the date picker and project selector instead of editing JSON manually. The file block remains the source of truth during execution. The current version supports `range` and `projects`; `range` accepts `YYYY-MM-DD` or `YYYY-MM-DD~YYYY-MM-DD`, and `projects` accepts either a project name or `id:<projectId>`. Tag and title matching are not supported yet.
+构建产物是仓库根目录的 `main.js`、`manifest.json` 和 `styles.css`。
 
-### Browse The Monthly And Yearly Calendars
+### 安装到 Obsidian
 
-Week, Month, and Year show top-level tasks. Select a task in Week or Month, then use its subtask count to expand its children. In Month, select **+N** to see the day's full list of top-level tasks when they don't fit in the cell. In Year, turn on **Show completed** to include finished tasks, then hover over a highlighted date to see the counts.
+把 `main.js`、`manifest.json`、`styles.css` 放到：
 
-![December calendar with scheduled and completed tasks](./assets/readme/en/month.png)
-
-![Year calendar highlighting days with tasks](./assets/readme/en/year.png)
-
-### Drag Tasks Into Markdown Documents
-
-You can drag tasks from the sidebar task list directly into any Obsidian editor:
-
-1. Find the target task in the sidebar.
-2. Drag it into a Markdown document.
-3. DidaSync inserts a native Obsidian task line with a Dida link, for example:
-
-```md
-- [ ] Digital logic notes [🔗Dida](obsidian://dida-task?didaId=xxxx) 📅 2026-05-25
+```text
+<你的 vault>/.obsidian/plugins/didasync-notes/
 ```
 
-This lets you check the task inside the note and jump back to the linked Dida task.
+然后在 Obsidian 的「第三方插件」里启用 **DidaSync Notes**。它是独立插件，不需要卸载或覆盖上游的 DidaSync。
 
-### 4. View Completed Tasks
+## 使用
 
-1. Open the filter menu in the search box at the top of the sidebar task list.
-2. Click `Completed tasks`.
-3. Select the start date and end date.
-4. Click `Query` to fetch completed tasks in that range.
+1. 打开 **设置 → DidaSync Notes**。
+2. 在「滴答清单 API 口令」里填写口令，点 **刷新清单**，确认能读取到滴答笔记清单。
+3. 在「同步对应」里点 **新增对应**，分别选择 Obsidian 文件夹和滴答笔记清单。重复此步可添加多对，且同一个文件夹/清单不能重复配对。
+4. 点 **立即同步**，或在 Obsidian「设置 → 快捷键」里搜索命令 **同步滴答笔记** 自行绑定快捷键。
 
-## OAuth Troubleshooting
+同步是手动的，不做后台自动同步。
 
-OAuth authorization is supported out of the box. If authorization fails, check these items first:
+## 同步规则细节
 
-1. Make sure your network connection is working, and try switching proxy or VPN state if the Dida authorization page is unstable.
-2. On mobile, if the browser cannot return to the callback page automatically, use the manual `code` flow instead.
-3. Check whether local port `8080` is already in use.
-4. If you changed the OAuth callback port in plugin settings, update the redirect URL in the Dida developer console as well.
-5. By default, keep using `http://localhost:<port>/callback` so existing app registrations continue to work.
-6. If Windows redirects back to a blank or unresponsive callback page, switch the plugin's callback mode to `127.0.0.1`, then update the Dida developer console to `http://127.0.0.1:<port>/callback`.
+### 身份与匹配
 
-If port `8080` is occupied, the local OAuth callback server usually cannot start. In that case, change **Settings -> DidaSync -> OAuth Settings -> Server Port** to another available port, keep the redirect URL in sync with the mode shown in plugin settings, and retry authorization.
+- 每条已同步笔记在 frontmatter 中带有 `didaNoteId`，它是笔记的唯一身份。
+- 本地文件先按 `didaNoteId` 匹配云端笔记；文件名只是标题，不参与身份判断。
+- 旧版 DidaSync 生成的文件如果开头有 `## 标题`，首次同步会自动识别这是旧正文格式并移除该行，不会因为它误推云端。
 
-## MCP / AI Plugin Usage
+### 修改检测
 
-Enable **Settings -> DidaSync -> Advanced/Reset -> MCP Service**, then add this configuration to an MCP-compatible AI plugin:
+每个对应关系在插件数据中保存上次同步的基线：
 
-```json
-{
-  "transport": "http",
-  "url": "http://127.0.0.1:35829/mcp",
-  "headers": {
-    "Authorization": "Bearer <DIDASYNC_MCP_TOKEN>"
-  }
-}
+- `title` / `stem`：上次同步的云端标题与本地文件名主干；
+- `contentHash`：上次同步的正文哈希；
+- `etag` / `remoteModifiedTime`：云端版本信息。
+
+标题和正文分别判断：
+
+- 只有一端改动 → 自动同步该字段；
+- 两端改了不同字段 → 自动合并；
+- 两端把同一字段改成不同值 → 生成冲突问题并跳过这一条，其他条目继续。
+
+### 文件名问题
+
+文件名问题不算同步异常，也不会阻塞同步。程序会按默认规则处理并生成警告：
+
+- 标题为空：本地文件名用 `未命名.md`；
+- 标题包含不能用于文件名的字符：净化成合法文件名；
+- 与已有本地文件重名：自动追加 ` (1)`、` (2)`；
+- 本地新文件与云端笔记同名：云端笔记保留原名，本地新文件重命名并以其新文件名作为标题推送。
+
+警告会一直保留，直到你点击「忽略」。在警告条内重命名只会改文件，不会清除警告；下一次同步会按新的本地文件名检查并更新标题。
+
+### 删除
+
+- 云端删除：同步时直接删除本地对应文件，不弹出确认。
+- 本地删除：如果本地已同步文件不见了，同步时删除云端对应笔记。
+- 移动文件到同步文件夹内的其他子文件夹不会被当作删除；移出同步文件夹会被视为本地删除（因此会删除云端笔记）。
+
+### 冲突处理
+
+冲突下拉中：
+
+- 「删除本地」：删除本地文件/本地改动，下一次同步从云端按当前标题和正文重新拉取；
+- 「删除云端」：用当前本地文件内容与文件名覆盖云端对应笔记。
+
+### 其它
+
+- 只处理 `.md`，图片等附件不处理。
+- 文件夹递归扫描；已同步笔记保留在原有子文件夹中，云端新笔记会落在映射文件夹的第一层。
+- 同一 `didaNoteId` 出现在多个本地文件、或本地文件带有当前清单找不到的 `didaNoteId`，会作为异常放在下拉中，不阻塞其他条目。
+- 更改/删除对应关系只会清除绑定和该对应的同步记录，不会删除笔记文件。
+- 设置保存在 `.obsidian/plugins/didasync-notes/data.json`，其中包含 API 口令和同步记录；该文件已被 `.gitignore` 忽略，请不要提交。
+
+## 测试
+
+```bash
+npm test
 ```
 
-The MCP service mainly covers three groups of operations:
+当前测试覆盖：云端新增拉取、本地新增推送、双向改名、正文/标题按字段合并、同字段冲突、两种冲突解决方式、本地/云端删除、文件名警告与忽略、内联重命名、同名编号、重复 `didaNoteId`、旧版标题行迁移、全局 API 错误等。
 
-- Read: list tasks, get tasks, search tasks, list projects, list completed tasks
-- Write: create, update, schedule, complete, delete, and move tasks
-- Sync: trigger a manual sync
+## 许可
 
-If you use DidaSync mainly as a personal plugin, you can ignore MCP at first and only enable it when you want AI tools to operate on your tasks directly.
-
-## Installation
-
-### Official Community Plugins Installation
-
-1. Open `Settings -> Community plugins` in Obsidian.
-2. Turn off `Restricted mode` if needed, then click `Browse`.
-3. Search for `DidaSync`.
-4. Click `Install`, then enable the plugin.
-
-![DidaSync listing in Obsidian Community plugins](./assets/readme/en/market.png)
-
-### Manual Installation
-
-1. Download the latest `main.js`, `manifest.json`, and `styles.css` from [Releases](https://github.com/CYZice/Obsidian-DidaSync/releases).
-2. Create the folder `<vault>/.obsidian/plugins/didasync/`.
-3. Copy the files into that folder and enable the plugin in Obsidian settings.
-
-## Release And Privacy Notes
-
-- DidaSync connects via **official OAuth 2.0** — no username or password is ever required or stored by the plugin.
-- The plugin makes network requests to official Dida365 or TickTick APIs to read, create, update, complete, delete, move, and sync tasks.
-- The plugin does not upload telemetry or include ads.
-- When MCP service is enabled, the plugin starts a local HTTP server bound to `127.0.0.1` and protects it with your configured token.
-- OAuth tokens, MCP tokens, and plugin settings are stored locally using Obsidian's plugin data storage.
-
-## Support
-
-If DidaSync is helpful, consider starring the repository or opening an issue to help improve it.
-
-<p align="center">
-
-<a href="https://github.com/CYZice/Obsidian-DidaSync/issues" target="_blank">
-<img src="https://img.shields.io/badge/Report-Issues-red?style=for-the-badge" alt="Issues">
-</a>
-
-</p>
-
-## License
-
-[MIT License](LICENSE)
+MIT。上游作者与版权信息见 `LICENSE`；本 fork 的改动继续沿用同一许可。
